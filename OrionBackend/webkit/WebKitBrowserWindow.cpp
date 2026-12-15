@@ -42,7 +42,6 @@
 #include "MiniBrowserLibResource.h"
 #include <WebKit/WKAuthenticationChallenge.h>
 #include <WebKit/WKAuthenticationDecisionListener.h>
-#include <WebKit/WKCertificateInfoCurl.h>
 #include <WebKit/WKContextConfigurationRef.h>
 #include <WebKit/WKContextMenuItem.h>
 #include <WebKit/WKContextPrivate.h>
