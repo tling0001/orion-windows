@@ -1,18 +1,16 @@
 # --- Source acquisition ---
-# The source is a pruned tarball published to GCS by the webkit repo's CI for
-# every orion-windows commit: no test suites, no website content.
+# The source is a pinned public upstream WebKit snapshot downloaded from GitHub.
 #
 # scripts/fetch_webkit_src.py.cmd puts it in DOWNLOADS before vcpkg runs,
 # because vcpkg builds its own PATH for portfiles and gcloud is not on it.
 file(READ "${CMAKE_CURRENT_LIST_DIR}/WEBKIT_REF" WEBKIT_REF)
 string(STRIP "${WEBKIT_REF}" WEBKIT_REF)
 
-set(WEBKIT_ARCHIVE "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.tar.zst")
+set(WEBKIT_ARCHIVE "${DOWNLOADS}/webkit-src-${WEBKIT_REF}.tar.gz")
 if(NOT EXISTS "${WEBKIT_ARCHIVE}")
     message(FATAL_ERROR
         "No WebKit source tarball for ${WEBKIT_REF}.\n"
-        "Run scripts/fetch_webkit_src.py.cmd, or push the ref to an "
-        "*orion-windows* branch so its CI publishes one.")
+        "Run scripts/fetch_webkit_src.py.cmd to fetch the pinned public source.")
 endif()
 
 vcpkg_extract_source_archive(SOURCE_PATH
