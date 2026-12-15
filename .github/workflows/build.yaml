@@ -114,16 +114,8 @@ jobs:
       run: call scripts\fetch_webkit_src.py.cmd
 
     - name: Install vcpkg packages
-      shell: bash
-      run: |
-        ./vcpkg.cmd install --x-wait-for-lock &
-        VCPKG_PID=$!
-        logs=external/vcpkg/buildtrees/webkit-win
-        tail -F --pid=$VCPKG_PID \
-            "$logs/config-x64-windows-out.log" \
-            "$logs/build-x64-windows-dbg-out.log" \
-            "$logs/build-x64-windows-rel-out.log" &
-        wait $VCPKG_PID
+      shell: cmd
+      run: call vcpkg.cmd install --x-wait-for-lock
 
     - name: Cache CEF
       uses: actions/cache@v4
