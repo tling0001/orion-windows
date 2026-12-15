@@ -3,7 +3,7 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, portable-webkit-build]
   pull_request:
   workflow_dispatch:
 
@@ -28,7 +28,7 @@ jobs:
     - uses: actions/checkout@v6
     - name: Initialize submodules
       shell: cmd
-      run: call ci\setup_submodules.cmd
+      run: call ci\\setup_submodules.cmd
     - name: Cache vcpkg binary artifacts
       uses: actions/cache@v4
       with:
@@ -57,18 +57,18 @@ jobs:
     - name: Configure core module
       if: steps.vcpkg.outputs.cache-miss != 'true'
       shell: cmd
-      run: call ci\update_core_module.cmd
+      run: call ci\\update_core_module.cmd
 
     - name: Build
       id: build
       if: steps.vcpkg.outputs.cache-miss != 'true'
       shell: cmd
-      run: call ci\build_release.cmd
+      run: call ci\\build_release.cmd
 
     - name: Test
       if: steps.vcpkg.outputs.cache-miss != 'true'
       shell: cmd
-      run: call ci\unittest.cmd
+      run: call ci\\unittest.cmd
 
     - name: Test results
       if: steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-miss != 'true'
@@ -90,7 +90,7 @@ jobs:
     - uses: actions/checkout@v6
     - name: Initialize submodules
       shell: cmd
-      run: call ci\setup_submodules.cmd
+      run: call ci\\setup_submodules.cmd
     - name: Cache vcpkg binary artifacts
       uses: actions/cache@v4
       with:
@@ -101,7 +101,7 @@ jobs:
 
     - name: Fetch public WebKit source
       shell: cmd
-      run: call scripts\fetch_webkit_src.py.cmd
+      run: call scripts\\fetch_webkit_src.py.cmd
 
     - name: Install vcpkg packages
       shell: bash
@@ -109,9 +109,9 @@ jobs:
         ./vcpkg.cmd install --x-wait-for-lock &
         VCPKG_PID=$!
         logs=external/vcpkg/buildtrees/webkit-win
-        tail -F --pid=$VCPKG_PID \
-            "$logs/config-x64-windows-out.log" \
-            "$logs/build-x64-windows-dbg-out.log" \
+        tail -F --pid=$VCPKG_PID \\
+            "$logs/config-x64-windows-out.log" \\
+            "$logs/build-x64-windows-dbg-out.log" \\
             "$logs/build-x64-windows-rel-out.log" &
         wait $VCPKG_PID
 
@@ -123,16 +123,16 @@ jobs:
 
     - name: Configure core module
       shell: cmd
-      run: call ci\update_core_module.cmd
+      run: call ci\\update_core_module.cmd
 
     - name: Build
       id: build
       shell: cmd
-      run: call ci\build_release.cmd
+      run: call ci\\build_release.cmd
 
     - name: Test
       shell: cmd
-      run: call ci\unittest.cmd
+      run: call ci\\unittest.cmd
 
     - name: Test results
       if: steps.build.outcome == 'success'
