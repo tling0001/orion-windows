@@ -113,6 +113,10 @@ jobs:
       shell: cmd
       run: call scripts\fetch_webkit_src.py.cmd
 
+    - name: Bootstrap vcpkg
+      shell: cmd
+      run: call external\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+
     - name: Install vcpkg packages
       shell: cmd
       run: call vcpkg.cmd install --x-wait-for-lock
