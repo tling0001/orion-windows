@@ -26,7 +26,11 @@ jobs:
       vcpkg-cache-miss: ${{ steps.vcpkg.outputs.cache-miss }}
 
     steps:
-    - run: git config --global core.autocrlf false
+    - name: Configure Git for Windows paths
+      shell: pwsh
+      run: |
+        git config --global core.autocrlf false
+        git config --global core.longpaths true
     - uses: actions/checkout@v6
     - name: Initialize submodules
       shell: cmd
@@ -88,7 +92,11 @@ jobs:
     timeout-minutes: 360
 
     steps:
-    - run: git config --global core.autocrlf false
+    - name: Configure Git for Windows paths
+      shell: pwsh
+      run: |
+        git config --global core.autocrlf false
+        git config --global core.longpaths true
     - uses: actions/checkout@v6
     - name: Initialize submodules
       shell: cmd
