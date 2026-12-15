@@ -13,7 +13,6 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write
 
 env:
   VS_TARGETPATH: "/c/Program Files/Microsoft Visual Studio/18/Enterprise"
@@ -27,10 +26,16 @@ jobs:
     steps:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
-    - uses: ./.github/actions/setup
+    - name: Initialize submodules
+      shell: cmd
+      run: call ci\setup_submodules.cmd
+    - name: Cache vcpkg binary artifacts
+      uses: actions/cache@v4
       with:
-        app-id: ${{ vars.KAGI_CI_READ_APP_ID }}
-        private-key: ${{ secrets.KAGI_CI_READ_PRIVATE_KEY }}
+        path: .vcpkg-cache
+        key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'external/vcpkg/versions/**') }}
+        restore-keys: |
+          vcpkg-${{ runner.os }}-
 
     - name: Install vcpkg packages (cached only)
       id: vcpkg
@@ -41,9 +46,7 @@ jobs:
         fi
 
     # The merged Release build always provisions CEF (OrionCefSetup); cache
-    # the distribution + libcef_dll_wrapper so a Spotify-CDN outage or
-    # throttle can't fail the run and every push doesn't pay the download.
-    # cef.py.cmd self-gates on the restored tree and becomes a no-op on hit.
+    # the distribution + libcef_dll_wrapper so every push doesn't redownload.
     - name: Cache CEF
       if: steps.vcpkg.outputs.cache-miss != 'true'
       uses: actions/cache@v4
@@ -79,18 +82,24 @@ jobs:
   build-wk-from-source:
     needs: build
     if: needs.build.outputs.vcpkg-cache-miss == 'true'
-    runs-on: windows-giant-runner
-    timeout-minutes: 105
+    runs-on: windows-latest
+    timeout-minutes: 360
 
     steps:
     - run: git config --global core.autocrlf false
     - uses: actions/checkout@v6
-    - uses: ./.github/actions/setup
+    - name: Initialize submodules
+      shell: cmd
+      run: call ci\setup_submodules.cmd
+    - name: Cache vcpkg binary artifacts
+      uses: actions/cache@v4
       with:
-        app-id: ${{ vars.KAGI_CI_READ_APP_ID }}
-        private-key: ${{ secrets.KAGI_CI_READ_PRIVATE_KEY }}
+        path: .vcpkg-cache
+        key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'triplets/**', 'external/vcpkg/versions/**') }}
+        restore-keys: |
+          vcpkg-${{ runner.os }}-
 
-    - name: Fetch WebKit source
+    - name: Fetch public WebKit source
       shell: cmd
       run: call scripts\fetch_webkit_src.py.cmd
 
@@ -99,9 +108,6 @@ jobs:
       run: |
         ./vcpkg.cmd install --x-wait-for-lock &
         VCPKG_PID=$!
-        # vcpkg buffers port build output into buildtrees logs; tail them so
-        # webkit build progress is visible in the CI log. -F picks the files
-        # up when they appear; --pid ends the tail when vcpkg exits.
         logs=external/vcpkg/buildtrees/webkit-win
         tail -F --pid=$VCPKG_PID \
             "$logs/config-x64-windows-out.log" \
