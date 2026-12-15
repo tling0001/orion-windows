@@ -262,17 +262,8 @@ not function. Even on WebKit, the support is partial:
 ### Install development tools
 
 Run `install_dev_tools.bat`. This installs Visual Studio 2026 Community with the
-correct workloads (from `.vsconfig`) and other native requirements (for
-example, gcloud for the binary build cache, so you do not have to build WebKit
-locally).
-
-After installation, check Google Cloud Storage bucket access:
-
-```
-gcloud auth login
-# test that bucket access works
-./scripts/gsutil.cmd ls gs://kagi-orion-windows-artifacts/
-```
+correct workloads (from `.vsconfig`) and the native requirements for building
+Orion. No Kagi account, Google Cloud SDK, or private storage access is required.
 
 ### Initialize submodules
 
@@ -295,21 +286,25 @@ ci\unittest.cmd         # dotnet test UnitTest (Release, x64)
 
 ### WebKit
 
-WebKit is built via vcpkg. Source is fetched automatically during the build
-from a tarball that the `kagisearch/webkit` CI publishes to GCS for every
-orion-windows commit. Binaries are cached in GCS too, so most developers never
-build WebKit locally.
+WebKit remains the default browser engine and is built from source through
+vcpkg. The exact public upstream WebKit revision is pinned in
+`ports/webkit-win/WEBKIT_REF`; the build helper downloads that immutable
+source snapshot directly from GitHub. This replaces the unavailable private
+Kagi WebKit repository and Google Cloud Storage source archive.
 
-To build and upload new WebKit binaries to the cache (for example, after
-updating the `REF` in `ports/webkit-win/portfile.cmake`), either build normally
-in Visual Studio, or run:
+Local binary artifacts are stored in `.vcpkg-cache/` (ignored by Git). CI
+persists that directory using GitHub Actions cache. The first build on a
+machine or after a WebKit/dependency update can take considerably longer
+because WebKit is compiled locally.
+
+To build WebKit dependencies manually:
 
 ```
+./scripts/fetch_webkit_src.py.cmd
 ./vcpkg.cmd install
 ```
 
-Both approaches set `VCPKG_BINARY_SOURCES` to read and write the GCS bucket
-automatically.
+The normal Visual Studio build invokes the source-fetch step automatically.
 
 ### CEF
 

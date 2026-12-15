@@ -30,12 +30,10 @@
     <OrionTestExtensions Condition="'$(OrionTestExtensions)' == ''">true</OrionTestExtensions>
   </PropertyGroup>
 
-  <!-- vcpkg binary caching and gsutil PATH setup.
-       MSBuild blocks System.Environment.SetEnvironmentVariable as a property function,
-       so we use an inline task to set env vars in the MSBuild process before vcpkg runs.
-       Requires: gcloud auth login (for GCS credentials) -->
+  <!-- Keep vcpkg binary artifacts in a local cache. CI persists this directory
+       with actions/cache; local builds work without Kagi credentials or GCloud. -->
   <PropertyGroup>
-    <_VcpkgBinarySources>clear;x-gcs,gs://kagi-orion-windows-artifacts/,readwrite</_VcpkgBinarySources>
+    <_VcpkgBinaryCache>$(MSBuildThisFileDirectory).vcpkg-cache</_VcpkgBinaryCache>
     <VcpkgAdditionalInstallOptions>--z-tool-data-file="$(MSBuildThisFileDirectory)vcpkg-tools.json"</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <UsingTask TaskName="_SetEnvVar" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -77,7 +75,7 @@
 
   <Target Name="_FetchWebKitSource" BeforeTargets="VcpkgInstallManifestDependencies"
           Inputs="$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF"
-          Outputs="$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.zst"
+          Outputs="$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.gz"
           Condition="'$(VcpkgEnabled)' == 'true' and '$(VcpkgEnableManifest)' == 'true'">
     <Exec Command="call &quot;$(MSBuildThisFileDirectory)scripts\fetch_webkit_src.py.cmd&quot;" />
   </Target>
@@ -89,14 +87,9 @@
          NAMES_PER_DIR: it tries all candidate compiler names per directory before
          moving to the next, so clang.exe in the LLVM dir would be found before
          cl.exe if LLVM were first.
-         Prepend scripts/ for gsutil.cmd (GCS binary cache transport). -->
+         Keep all developers on the same compiler and build tools. -->
     <_SetEnvVar Name="PATH" Value="$(VCToolsInstallDir)bin\Hostx64\x64;$(VSINSTALLDIR)VC\Tools\Llvm\x64\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$(MSBuildThisFileDirectory)scripts;$(PATH)" />
-    <_SetEnvVar Name="VCPKG_BINARY_SOURCES" Value="$(_VcpkgBinarySources)" />
+    <_SetEnvVar Name="VCPKG_DEFAULT_BINARY_CACHE" Value="$(_VcpkgBinaryCache)" />
     <_SetEnvVar Name="VCPKG_FORCE_DOWNLOADED_BINARIES" Value="1" />
-    <Exec Command="gcloud auth print-access-token" ConsoleToMSBuild="true"
-          StandardOutputImportance="low" ContinueOnError="true">
-      <Output TaskParameter="ConsoleOutput" PropertyName="_GcloudToken" />
-    </Exec>
-    <_SetEnvVar Name="GSUTIL_CMD_CURL_AUTHTOKEN" Value="$(_GcloudToken)" />
   </Target>
 </Project>

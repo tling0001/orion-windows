@@ -29,3 +29,6 @@ UnitTest/obj/
 
 # vcpkg installed packages
 vcpkg_installed/
+
+# Local vcpkg binary cache (populated by builds)
+/.vcpkg-cache/

@@ -2,52 +2,89 @@
 '''
 @echo off & cd %~dp0.. & bin\\uv.exe run python "%~dpf0" %* & exit /b ::'''
 
-# Puts the pruned WebKit source tarball in vcpkg's downloads directory, where
-# ports/webkit-win/portfile.cmake picks it up.  It cannot be fetched from the
-# portfile itself: vcpkg builds its own PATH for portfiles, and gcloud is not
-# on it.  Failing here is fatal; running vcpkg.cmd by hand skips this step and
-# falls back to cloning.
+# Fetch a pinned, public upstream WebKit source snapshot. GitHub's generated
+# codeload archives can reject WebKit's very large repository with HTTP 422,
+# so fetch the exact commit through Git's upload-pack protocol and create the
+# source archive locally. No Kagi repository, GCS bucket, or credentials used.
 
-import hashlib
+import gzip
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
-BUCKET = "gs://kagi-orion-windows-artifacts/webkit-src"
 DOWNLOADS = Path("external/vcpkg/downloads")
+SOURCE_REPOSITORY = "https://github.com/WebKit/WebKit.git"
+
+
+def run_git(args: list[str], *, cwd: Path | None = None) -> None:
+    command = ["git", *args]
+    print("+ " + " ".join(command), flush=True)
+    subprocess.run(command, cwd=cwd, check=True)
 
 
 def main() -> int:
     ref = Path("ports/webkit-win/WEBKIT_REF").read_text().strip()
-    name = f"webkit-src-{ref}.tar.zst"
-    if (DOWNLOADS / name).exists():
-        return 0
-
-    gcloud = shutil.which("gcloud.cmd") or shutil.which("gcloud")
-    if not gcloud:
-        print("gcloud not found.", file=sys.stderr)
+    if len(ref) != 40 or any(c not in "0123456789abcdef" for c in ref):
+        print(f"Invalid WebKit commit SHA: {ref}", file=sys.stderr)
         return 1
 
-    temp = DOWNLOADS / "temp"
-    temp.mkdir(parents=True, exist_ok=True)
-    print(f"Fetching {name}...", flush=True)
-    fetch = subprocess.run(
-        [gcloud, "storage", "cp",
-         f"{BUCKET}/{name}", f"{BUCKET}/{name}.sha256", str(temp)]
-    )
-    if fetch.returncode != 0:
-        print(f"No published tarball for {ref}.", file=sys.stderr)
-        return 1
+    name = f"webkit-src-{ref}.tar.gz"
+    archive = DOWNLOADS / name
+    if archive.exists():
+        try:
+            with tarfile.open(archive, "r:gz") as tar:
+                if tar.next() is not None:
+                    return 0
+        except (tarfile.TarError, OSError):
+            pass
+        archive.unlink(missing_ok=True)
 
-    expected = (temp / f"{name}.sha256").read_text().split()[0]
-    with open(temp / name, "rb") as f:
-        actual = hashlib.file_digest(f, "sha256").hexdigest()
-    if actual != expected:
-        print(f"{name} failed its checksum.", file=sys.stderr)
-        return 1
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    checkout = DOWNLOADS / f"webkit-git-{ref}"
+    temporary = DOWNLOADS / f"{name}.download"
+    shutil.rmtree(checkout, ignore_errors=True)
+    temporary.unlink(missing_ok=True)
 
-    (temp / name).replace(DOWNLOADS / name)
+    try:
+        checkout.mkdir(parents=True)
+        run_git(["init", "--quiet"], cwd=checkout)
+        run_git(["remote", "add", "origin", SOURCE_REPOSITORY], cwd=checkout)
+        # Blob filtering avoids downloading history and blobs unrelated to the
+        # pinned tree. git archive lazily obtains the blobs required by source.
+        run_git(
+            ["-c", "protocol.version=2", "fetch", "--depth=1", "--filter=blob:none",
+             "origin", ref],
+            cwd=checkout,
+        )
+        run_git(["checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=checkout)
+
+        print(f"Creating source archive for WebKit {ref}...", flush=True)
+        archive_process = subprocess.Popen(
+            ["git", "archive", "--format=tar", "FETCH_HEAD"],
+            cwd=checkout,
+            stdout=subprocess.PIPE,
+        )
+        assert archive_process.stdout is not None
+        with gzip.open(temporary, "wb", compresslevel=6) as output:
+            shutil.copyfileobj(archive_process.stdout, output, length=1024 * 1024)
+        result = archive_process.wait()
+        if result != 0:
+            raise subprocess.CalledProcessError(result, "git archive")
+
+        with tarfile.open(temporary, "r:gz") as tar:
+            if tar.next() is None:
+                raise tarfile.TarError("archive is empty")
+        temporary.replace(archive)
+    except Exception as error:
+        temporary.unlink(missing_ok=True)
+        print(f"Unable to fetch WebKit source commit {ref}: {error}", file=sys.stderr)
+        return 1
+    finally:
+        shutil.rmtree(checkout, ignore_errors=True)
+
+    print(f"Saved {archive}", flush=True)
     return 0
 
 
