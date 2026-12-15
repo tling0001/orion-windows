@@ -77,7 +77,7 @@
 
   <Target Name="_FetchWebKitSource" BeforeTargets="VcpkgInstallManifestDependencies"
           Inputs="$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF"
-          Outputs="$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.zst"
+          Outputs="$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.gz"
           Condition="'$(VcpkgEnabled)' == 'true' and '$(VcpkgEnableManifest)' == 'true'">
     <Exec Command="call &quot;$(MSBuildThisFileDirectory)scripts\fetch_webkit_src.py.cmd&quot;" />
   </Target>
@@ -89,7 +89,7 @@
          NAMES_PER_DIR: it tries all candidate compiler names per directory before
          moving to the next, so clang.exe in the LLVM dir would be found before
          cl.exe if LLVM were first.
-         Prepend scripts/ for gsutil.cmd (GCS binary cache transport). -->
+         Keep all developers on the same compiler and build tools. -->
     <_SetEnvVar Name="PATH" Value="$(VCToolsInstallDir)bin\Hostx64\x64;$(VSINSTALLDIR)VC\Tools\Llvm\x64\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$(MSBuildThisFileDirectory)scripts;$(PATH)" />
     <_SetEnvVar Name="VCPKG_BINARY_SOURCES" Value="$(_VcpkgBinarySources)" />
     <_SetEnvVar Name="VCPKG_FORCE_DOWNLOADED_BINARIES" Value="1" />
