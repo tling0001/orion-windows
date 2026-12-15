@@ -30,12 +30,10 @@
     <OrionTestExtensions Condition="'$(OrionTestExtensions)' == ''">true</OrionTestExtensions>
   </PropertyGroup>
 
-  <!-- vcpkg binary caching and gsutil PATH setup.
-       MSBuild blocks System.Environment.SetEnvironmentVariable as a property function,
-       so we use an inline task to set env vars in the MSBuild process before vcpkg runs.
-       Requires: gcloud auth login (for GCS credentials) -->
+  <!-- Keep vcpkg binary artifacts in a local cache. CI persists this directory
+       with actions/cache; local builds work without Kagi credentials or GCloud. -->
   <PropertyGroup>
-    <_VcpkgBinarySources>clear;x-gcs,gs://kagi-orion-windows-artifacts/,readwrite</_VcpkgBinarySources>
+    <_VcpkgBinaryCache>$(MSBuildThisFileDirectory).vcpkg-cache</_VcpkgBinaryCache>
     <VcpkgAdditionalInstallOptions>--z-tool-data-file="$(MSBuildThisFileDirectory)vcpkg-tools.json"</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <UsingTask TaskName="_SetEnvVar" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
