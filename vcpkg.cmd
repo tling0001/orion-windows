@@ -5,7 +5,9 @@ call "%~dp0scripts\ensure_vcpkg.bat" || exit /b 1
 
 call "%~dp0vsenv.bat" || exit /b 1
 
-if not defined VCPKG_BINARY_SOURCES set "VCPKG_BINARY_SOURCES=clear;x-gcs,gs://kagi-orion-windows-artifacts/,readwrite"
+rem Keep binary artifacts in a repository-local directory so CI can cache
+rem them without relying on Kagi's private Google Cloud Storage bucket.
+if not defined VCPKG_DEFAULT_BINARY_CACHE set "VCPKG_DEFAULT_BINARY_CACHE=%~dp0.vcpkg-cache"
 
 set VCPKG_FORCE_DOWNLOADED_BINARIES=1
 
