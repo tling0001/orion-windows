@@ -2,52 +2,60 @@
 '''
 @echo off & cd %~dp0.. & bin\\uv.exe run python "%~dpf0" %* & exit /b ::'''
 
-# Puts the pruned WebKit source tarball in vcpkg's downloads directory, where
-# ports/webkit-win/portfile.cmake picks it up.  It cannot be fetched from the
-# portfile itself: vcpkg builds its own PATH for portfiles, and gcloud is not
-# on it.  Failing here is fatal; running vcpkg.cmd by hand skips this step and
-# falls back to cloning.
+# Fetch a pinned, public upstream WebKit source snapshot. The commit SHA is
+# stored in ports/webkit-win/WEBKIT_REF; using a commit-addressed codeload URL
+# avoids any dependency on Kagi's private WebKit repository or GCS bucket.
 
-import hashlib
 import shutil
-import subprocess
 import sys
+import tarfile
+import urllib.request
 from pathlib import Path
 
-BUCKET = "gs://kagi-orion-windows-artifacts/webkit-src"
 DOWNLOADS = Path("external/vcpkg/downloads")
+SOURCE_URL = "https://codeload.github.com/WebKit/WebKit/tar.gz/{ref}"
 
 
 def main() -> int:
     ref = Path("ports/webkit-win/WEBKIT_REF").read_text().strip()
-    name = f"webkit-src-{ref}.tar.zst"
-    if (DOWNLOADS / name).exists():
-        return 0
-
-    gcloud = shutil.which("gcloud.cmd") or shutil.which("gcloud")
-    if not gcloud:
-        print("gcloud not found.", file=sys.stderr)
+    if len(ref) != 40 or any(c not in "0123456789abcdef" for c in ref):
+        print(f"Invalid WebKit commit SHA: {ref}", file=sys.stderr)
         return 1
 
-    temp = DOWNLOADS / "temp"
-    temp.mkdir(parents=True, exist_ok=True)
-    print(f"Fetching {name}...", flush=True)
-    fetch = subprocess.run(
-        [gcloud, "storage", "cp",
-         f"{BUCKET}/{name}", f"{BUCKET}/{name}.sha256", str(temp)]
-    )
-    if fetch.returncode != 0:
-        print(f"No published tarball for {ref}.", file=sys.stderr)
+    name = f"webkit-src-{ref}.tar.gz"
+    archive = DOWNLOADS / name
+    if archive.exists():
+        try:
+            with tarfile.open(archive, "r:gz") as tar:
+                tar.next()
+            return 0
+        except (tarfile.TarError, OSError):
+            archive.unlink(missing_ok=True)
+
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    temporary = DOWNLOADS / f"{name}.download"
+    url = SOURCE_URL.format(ref=ref)
+    print(f"Fetching public WebKit source snapshot {ref}...", flush=True)
+
+    try:
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "Orion-Windows-WebKit-Build"}
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
+            with temporary.open("wb") as output:
+                shutil.copyfileobj(response, output)
+        # Validate that GitHub returned a readable gzip tarball before handing
+        # it to vcpkg. The immutable commit URL pins the source revision.
+        with tarfile.open(temporary, "r:gz") as tar:
+            if tar.next() is None:
+                raise tarfile.TarError("archive is empty")
+        temporary.replace(archive)
+    except Exception as error:
+        temporary.unlink(missing_ok=True)
+        print(f"Unable to fetch WebKit source from {url}: {error}", file=sys.stderr)
         return 1
 
-    expected = (temp / f"{name}.sha256").read_text().split()[0]
-    with open(temp / name, "rb") as f:
-        actual = hashlib.file_digest(f, "sha256").hexdigest()
-    if actual != expected:
-        print(f"{name} failed its checksum.", file=sys.stderr)
-        return 1
-
-    (temp / name).replace(DOWNLOADS / name)
+    print(f"Saved {archive}", flush=True)
     return 0
 
 
